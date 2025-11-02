@@ -1,0 +1,169 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:../data/app.db"
+}
+
+// Users - Connected to Whop
+model User {
+  id            Int       @id @default(autoincrement())
+  whopUserId    String    @unique @map("whop_user_id")
+  email         String?
+  username      String?
+  landingPageUrl String?  @map("landing_page_url")
+
+  // Subscription & Trial
+  subscriptionTier String  @default("free_trial") @map("subscription_tier") // 'free_trial', 'starter', 'pro', 'agency'
+  trialStartDate DateTime? @map("trial_start_date")
+  trialEndDate   DateTime? @map("trial_end_date")
+  subscriptionStatus String @default("trial") @map("subscription_status") // 'trial', 'active', 'expired', 'cancelled'
+  subscriptionStartDate DateTime? @map("subscription_start_date")
+  subscriptionEndDate DateTime? @map("subscription_end_date")
+
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  campaigns     Campaign[]
+  posts         Post[]
+  influencers   Influencer[]
+  analytics     Analytics[]
+  revenueStreams RevenueStream[]
+  platformConnections PlatformConnection[]
+
+  @@map("users")
+}
+
+// Platform Connections (Twitter, Instagram, TikTok API credentials)
+model PlatformConnection {
+  id          Int      @id @default(autoincrement())
+  userId      Int      @map("user_id")
+  platform    String   // 'twitter', 'instagram', 'tiktok'
+  accessToken String?  @map("access_token")
+  refreshToken String? @map("refresh_token")
+  username    String?
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  user        User     @relation(fields: [userId], references: [id])
+
+  @@unique([userId, platform])
+  @@map("platform_connections")
+}
+
+// Campaigns - Traffic generation campaigns
+model Campaign {
+  id          Int      @id @default(autoincrement())
+  userId      Int      @map("user_id")
+  name        String
+  targetUrl   String   @map("target_url")
+  isActive    Boolean  @default(true) @map("is_active")
+  postsPerDay Int      @default(3) @map("posts_per_day")
+  dmsPerDay   Int      @default(6) @map("dms_per_day") // 2 per platform
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  user        User     @relation(fields: [userId], references: [id])
+  posts       Post[]
+
+  @@map("campaigns")
+}
+
+// Posts - Scheduled and published posts
+model Post {
+  id          Int      @id @default(autoincrement())
+  userId      Int      @map("user_id")
+  campaignId  Int?     @map("campaign_id")
+  platform    String   // 'twitter', 'instagram', 'tiktok'
+  content     String
+  mediaUrls   String?  @map("media_urls") // JSON array of URLs
+  status      String   @default("scheduled") // 'scheduled', 'published', 'failed'
+  scheduledAt DateTime @map("scheduled_at")
+  publishedAt DateTime? @map("published_at")
+  views       Int      @default(0)
+  clicks      Int      @default(0)
+  engagement  Int      @default(0)
+  platformPostId String? @map("platform_post_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  user        User     @relation(fields: [userId], references: [id])
+  campaign    Campaign? @relation(fields: [campaignId], references: [id])
+
+  @@map("posts")
+}
+
+// Influencers - Target influencers for DM outreach
+model Influencer {
+  id          Int      @id @default(autoincrement())
+  userId      Int      @map("user_id")
+  platform    String   // 'twitter', 'instagram', 'tiktok'
+  username    String
+  handle      String
+  followers   Int?
+  lastContactedAt DateTime? @map("last_contacted_at")
+  status      String   @default("pending") // 'pending', 'contacted', 'responded', 'converted'
+  notes       String?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  user        User     @relation(fields: [userId], references: [id])
+  dmLogs      DmLog[]
+
+  @@unique([userId, platform, handle])
+  @@map("influencers")
+}
+
+// DM Logs - Track DM outreach
+model DmLog {
+  id          Int      @id @default(autoincrement())
+  influencerId Int     @map("influencer_id")
+  message     String
+  status      String   @default("sent") // 'sent', 'delivered', 'failed', 'responded'
+  sentAt      DateTime @default(now()) @map("sent_at")
+  responseAt  DateTime? @map("response_at")
+  response    String?
+
+  influencer  Influencer @relation(fields: [influencerId], references: [id])
+
+  @@map("dm_logs")
+}
+
+// Analytics - Traffic and performance metrics
+model Analytics {
+  id          Int      @id @default(autoincrement())
+  userId      Int      @map("user_id")
+  date        DateTime @default(now())
+  platform    String?  // null for overall stats
+  visits      Int      @default(0)
+  uniqueVisitors Int   @default(0) @map("unique_visitors")
+  clicks      Int      @default(0)
+  conversions Int      @default(0)
+  revenue     Float    @default(0)
+
+  user        User     @relation(fields: [userId], references: [id])
+
+  @@unique([userId, date, platform])
+  @@map("analytics")
+}
+
+// Revenue Streams - Multiple income streams
+model RevenueStream {
+  id          Int      @id @default(autoincrement())
+  userId      Int      @map("user_id")
+  name        String
+  type        String   // 'affiliate', 'product', 'service', 'subscription'
+  url         String?
+  revenue     Float    @default(0)
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  user        User     @relation(fields: [userId], references: [id])
+
+  @@map("revenue_streams")
+}
